@@ -1,98 +1,247 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# RabbitMQ Clone
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+A RabbitMQ-like message broker built with NestJS, PostgreSQL, and Redis.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Architecture
 
-## Description
+This project implements a distributed message broker with the following components:
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+- **Gateway Service**: HTTP/WebSocket API for publishing and consuming messages
+- **Broker Core**: Message routing, persistence, and queue management
+- **Delivery Service**: Message delivery to consumers with retry logic
+- **Admin API**: Management interface for exchanges, queues, and monitoring
+- **Shared Library**: Common entities, types, and utilities
 
-## Project setup
+## Features
 
+- **Exchange Types**: Direct, Topic, and Fanout routing
+- **Message Durability**: Persistent storage in PostgreSQL
+- **Fast Queuing**: Redis-based message queuing with sorted sets
+- **Retry Logic**: Exponential backoff with Dead Letter Queue (DLQ) support
+- **At-least-once Delivery**: Message acknowledgment system
+- **Deduplication**: Prevent duplicate message processing
+- **Monitoring**: Prometheus metrics and Grafana dashboards
+- **WebSocket Support**: Real-time message consumption
+- **Authentication**: JWT-based security
+
+## Quick Start
+
+### Prerequisites
+
+- Docker and Docker Compose
+- Node.js 18+ (for local development)
+
+### Using Docker Compose (Recommended)
+
+1. Clone the repository:
 ```bash
-$ npm install
+git clone <repository-url>
+cd rabbit-clone
 ```
 
-## Compile and run the project
-
+2. Start all services:
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+docker-compose up -d
 ```
 
-## Run tests
-
+3. Wait for all services to be healthy:
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+docker-compose ps
 ```
 
-## Deployment
+### Services and Ports
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+- **Gateway API**: http://localhost:3001
+- **Broker Core**: http://localhost:3002  
+- **Delivery Service**: http://localhost:3003
+- **Admin API**: http://localhost:3004
+- **PostgreSQL**: localhost:5432
+- **Redis**: localhost:6379
+- **Prometheus**: http://localhost:9090
+- **Grafana**: http://localhost:3000 (admin/admin)
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+## API Usage
+
+### Publishing Messages
 
 ```bash
-$ npm install -g mau
-$ mau deploy
+# Create an exchange
+curl -X POST http://localhost:3004/v1/exchanges \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "test-exchange",
+    "type": "direct",
+    "durable": true
+  }'
+
+# Create a queue
+curl -X POST http://localhost:3004/v1/queues \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "test-queue",
+    "durable": true
+  }'
+
+# Create a binding
+curl -X POST http://localhost:3004/v1/bindings \
+  -H "Content-Type: application/json" \
+  -d '{
+    "exchangeName": "test-exchange",
+    "queueName": "test-queue",
+    "routingKey": "test.key"
+  }'
+
+# Publish a message
+curl -X POST http://localhost:3001/v1/publish \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer your-jwt-token" \
+  -d '{
+    "exchange": "test-exchange",
+    "routingKey": "test.key",
+    "payload": {"message": "Hello World!"},
+    "headers": {"source": "api"}
+  }'
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+### WebSocket Consumer
 
-## Resources
+```javascript
+const io = require('socket.io-client');
 
-Check out a few resources that may come in handy when working with NestJS:
+const socket = io('http://localhost:3001', {
+  auth: {
+    token: 'your-jwt-token'
+  }
+});
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+// Subscribe to a queue
+socket.emit('subscribe', {
+  queueName: 'test-queue',
+  prefetch: 1
+});
 
-## Support
+// Handle messages
+socket.on('message', (message) => {
+  console.log('Received:', message);
+  
+  // Acknowledge the message
+  socket.emit('ack', {
+    deliveryTag: message.deliveryTag
+  });
+});
+```
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+## Development
 
-## Stay in touch
+### Local Development Setup
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+1. Install dependencies:
+```bash
+npm install
+```
+
+2. Start PostgreSQL and Redis:
+```bash
+docker-compose up postgres redis -d
+```
+
+3. Copy environment file:
+```bash
+cp env.example .env
+```
+
+4. Run database migrations:
+```bash
+# Connect to PostgreSQL and run the migration script
+psql -h localhost -U postgres -d rabbit_clone -f libs/shared/src/database/migrations/001-initial.sql
+```
+
+5. Start services in development mode:
+```bash
+# Terminal 1 - Broker Core
+npm run start:broker-core
+
+# Terminal 2 - Gateway
+npm run start:gateway
+
+# Terminal 3 - Delivery Service
+npm run start:delivery
+
+# Terminal 4 - Admin API
+npm run start:admin-api
+```
+
+### Building the Project
+
+```bash
+# Build all applications
+npm run build
+
+# Build specific application
+npm run build:gateway
+npm run build:broker-core
+npm run build:delivery
+npm run build:admin-api
+```
+
+## Monitoring
+
+### Prometheus Metrics
+
+Access Prometheus at http://localhost:9090 to query metrics:
+
+- `rabbit_clone_exchanges_total` - Total exchanges
+- `rabbit_clone_queues_total` - Total queues  
+- `rabbit_clone_messages_enqueued` - Enqueued messages
+- `rabbit_clone_messages_in_flight` - In-flight messages
+- `rabbit_clone_consumers_active` - Active consumers
+
+### Grafana Dashboards
+
+1. Access Grafana at http://localhost:3000
+2. Login with admin/admin
+3. Import dashboards from the monitoring/grafana/dashboards directory
+
+### Admin API Endpoints
+
+- `GET /v1/metrics` - Overall system metrics
+- `GET /v1/queues/{name}/stats` - Queue statistics
+- `GET /v1/queues/{name}/peek` - Peek messages in queue
+- `POST /v1/queues/{name}/purge` - Purge queue
+- `POST /v1/queues/{name}/requeue` - Requeue messages
+
+## Message Flow
+
+1. **Publish**: Client sends message to Gateway → Broker Core routes to queues → Stored in PostgreSQL + Redis
+2. **Deliver**: Delivery Service polls Redis → Finds ready messages → Pushes to consumers via Gateway WebSocket
+3. **Acknowledge**: Consumer sends ack/nack → Updates message state → Handles retries/DLQ
+
+## Configuration
+
+### Environment Variables
+
+See `env.example` for all available configuration options.
+
+### Queue Configuration
+
+```javascript
+{
+  "name": "my-queue",
+  "durable": true,          // Survive broker restart
+  "exclusive": false,       // Not exclusive to one connection
+  "autoDelete": false,      // Don't delete when unused
+  "maxLength": 1000,        // Max messages in queue
+  "maxBytes": 1048576,      // Max queue size in bytes
+  "dlqName": "my-queue-dlq" // Dead letter queue name
+}
+```
+
+### Exchange Types
+
+- **Direct**: Routes messages with exact routing key match
+- **Topic**: Routes messages with pattern matching (wildcards: * and #)
+- **Fanout**: Routes messages to all bound queues (ignores routing key)
 
 ## License
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+This project is licensed under the UNLICENSED license.

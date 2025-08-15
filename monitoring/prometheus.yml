@@ -1,0 +1,28 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: 'rabbit-clone-admin-api'
+    static_configs:
+      - targets: ['admin-api:3004']
+    metrics_path: '/v1/metrics/prometheus'
+    scrape_interval: 30s
+
+  - job_name: 'rabbit-clone-gateway'
+    static_configs:
+      - targets: ['gateway:3001']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'rabbit-clone-broker-core'
+    static_configs:
+      - targets: ['broker-core:3002']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+  - job_name: 'rabbit-clone-delivery'
+    static_configs:
+      - targets: ['delivery:3003']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
